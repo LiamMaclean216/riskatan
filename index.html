@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Riskatan print viewer</title>
+<meta name="description" content="A 3D viewer for the Riskatan board game print files, a mash-up of Risk and Catan. Pick an army or tile set in the tabs, orbit, pan and zoom around its build plate, tap a piece to name and inspect it, tick which games' pieces to include (base game, Risk, Seafarers), open Configure to change how many of each piece are on the bed, and press Print this for steps and a download of Bambu Studio projects for the P1S. Finished files and in-progress work are marked. Sea-blue page with a sand-coloured build plate; like a slicer preview or model gallery.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Figtree:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--sea:light-dark(#1f5f9f,#0e2f52);--deep:light-dark(#123d6b,#081d35);--sand:light-dark(#f3e6c4,#1d1a14);--ink:light-dark(#22190f,#f3e6c4);--soft:light-dark(#5e4e38,#c3b08a);--line:light-dark(#d5c194,#443b29);--red:#b23a2b;--wheat:#f2c230;--bad:light-dark(#a02c1e,#ff9d8c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;overflow:hidden;background:var(--sand);color:var(--ink);font:14px/1.45 Figtree,system-ui,sans-serif}
+button,a{font:inherit;color:inherit;touch-action:manipulation}button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid var(--wheat);outline-offset:2px}
+body>header{flex:none;background:var(--sea);color:#fff;padding:6px 16px 0;display:flex;flex-wrap:wrap;align-items:center;column-gap:20px}
+h1{font:400 17px/1.2 "Bowlby One",Impact,sans-serif;margin:0}
+body>header>div{flex:none}#top{display:flex;align-items:center;gap:16px}#top a{padding:7px 0;margin:-7px 0;font-size:13px;font-weight:600;text-underline-offset:3px}
+#games,#kinds{display:flex;gap:16px}#games label,#kinds label{display:flex;align-items:center;gap:6px;min-height:34px;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}#games input,#kinds input{width:17px;height:17px;margin:0;accent-color:var(--wheat);cursor:inherit}#games.off label{opacity:.5;cursor:default}
+#tabs{order:2;flex:0 1 auto}
+@media(min-width:1200px){#tabs{order:0;align-self:end}body>header{flex-wrap:nowrap}}@media(max-width:1199px){#tabs{flex-basis:100%}}
+.scroll{display:flex;overflow-x:auto;scrollbar-width:none}.scroll>*{flex:none}
+#tabs{gap:4px}
+#tabs button{min-height:40px;padding:4px 10px;border-radius:12px 12px 0 0;color:#fff;font-weight:700;display:flex;align-items:center;gap:8px}
+#tabs [aria-selected=true]{background:var(--deep)}
+#tabs i{width:14px;height:14px;border-radius:4px;border:1.5px solid #ffffff99}
+.wip{background:var(--wheat);color:#22190f;border-radius:20px;padding:1px 9px;font-size:11px;font-weight:700;white-space:nowrap}
+#stage{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--deep);color:#fff}
+#view{position:relative;overflow:hidden}
+#view canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#load{position:absolute;inset:0;display:grid;place-items:center;font-weight:600;pointer-events:none}
+#stage .body{display:flex;flex:1;min-height:0}#view{flex:1}
+#set{flex:0 0 330px;overflow-y:auto;overscroll-behavior:contain;background:var(--sand);color:var(--ink);padding:14px 16px 0}
+#set .pin{position:sticky;top:-14px;margin:-14px -16px 0;padding:14px 16px 10px;background:var(--sand);z-index:1}#set header{all:unset;display:flex;align-items:center;justify-content:space-between;gap:8px}#set h2{margin:0;font-size:15px}#set #done{font-size:20px;line-height:1;padding:0;margin:-6px -8px -6px 0}
+#set p{position:absolute;left:0;right:0;top:100%;margin:0;padding:6px 16px 10px;background:var(--sand);border-bottom:1px solid var(--line);font-size:12px;line-height:1.35;color:var(--bad);font-weight:600}
+#set .it{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:6px 0;border-top:1px solid var(--line)}#set .it>span{flex:1 1 130px;line-height:1.25}
+#set h3{margin:0;padding:8px 0 6px;font-size:13px}#mb{display:flex;flex-wrap:wrap;gap:6px}#mb button{min-height:44px;padding:0 14px;border-radius:12px;background:var(--line);font-weight:700}#mb [aria-pressed=true]{background:#123d6b;color:#fff}#mb button:disabled{opacity:.4;cursor:default}#mn{display:block;min-height:2.7em;padding:6px 0 0;font-size:12px;line-height:1.35;color:var(--soft)}
+.step{display:flex;align-items:center;flex:none}.step button,#set .plain{min-width:44px;min-height:44px;border-radius:12px;background:var(--line);font-weight:700}.step output{width:38px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.step button:disabled,#set .plain:disabled{opacity:.4;cursor:default}#set .plain{padding:0 14px}#set .end{position:sticky;bottom:0;display:flex;gap:8px;margin:0 -16px;padding:10px 16px;background:var(--sand);border-top:1px solid var(--line)}#set .end .plain{flex:1;padding:0 4px}
+dialog{border:0;border-radius:18px;padding:18px 20px 20px;width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-y:auto;background:var(--sand);color:var(--ink)}dialog::backdrop{background:#061627b3}
+dialog header{display:flex;align-items:center;justify-content:space-between;gap:12px}dialog h2{margin:0;font-size:18px}dialog p{margin:8px 0 12px;color:var(--soft)}
+#hn{background:var(--wheat);color:#22190f;border-radius:10px;padding:8px 12px}#hd{position:sticky;bottom:-20px;margin:0 -20px -20px;padding:10px 20px 18px;background:var(--sand)}dialog ol{margin:0 0 16px;padding-left:26px}dialog li{margin:0 0 9px;padding-left:4px}dialog li::marker{font-weight:700}dialog .dl{width:100%}dialog .say{display:block;margin-top:8px}dialog .plain{min-height:44px;padding:0 14px;border-radius:12px;background:var(--line);font-weight:700}
+#print{font-size:17px;min-height:52px;padding:0 34px;margin-left:auto;box-shadow:0 6px 20px #0007}#print:disabled{background:#33516f;color:#d5e1ee;box-shadow:none;cursor:default}
+#dock{position:absolute;left:max(12px,3vw);right:max(12px,3vw);bottom:max(14px,env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:12px;pointer-events:none}#dock>*{pointer-events:auto}
+@media(max-width:700px){#dock{flex-direction:column;align-items:stretch}#dock #piece{flex:none}#piece{column-gap:8px!important}#piece div{flex-basis:100px!important}#print{margin:0 auto}.open #print{padding:0 14px}}
+#gear,#box,#ab{position:absolute;right:max(12px,3vw);top:12px;min-height:44px;padding:0 16px;border-radius:12px;background:#fff;color:#123d6b;font-weight:700}
+@media(max-width:700px){#set{flex-basis:196px}#set h2{font-size:14px}.open #piece{display:none}#set .it>span{flex-basis:100%}}
+#box{right:auto;left:max(12px,3vw)}#ab{min-width:112px}.open #box{display:none}
+#piece button{min-height:44px;min-width:60px;padding:0 12px;border-radius:12px;background:#0a2440d9;color:#fff;font-weight:600}
+#piece{flex:0 1 560px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:#0a2440ed;border-radius:14px;padding:8px 8px 8px 16px;min-height:60px}
+#piece div{flex:1 1 150px;line-height:1.3}#piece b{display:block}#piece span{font-size:12px;color:#cfe0f1}#piece button{background:#ffffff2b}
+[hidden]{display:none!important}
+.dl{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;border-radius:12px;background:var(--red);color:#fff;font-weight:700;text-decoration:none}
+.dl:hover{background:#962d20}
+h2{font:400 19px/1.15 "Bowlby One",Impact,sans-serif}
+.say{font-size:12px;color:var(--soft);flex:1 1 100%}
+</style></head><body>
+<header><div><div id="top"><h1>Riskatan</h1><a href="https://makerworld.com/en/models/3916140" target="_blank" rel="noopener">MakerWorld</a></div><div id="games" role="group" aria-label="Pieces to include"><label><input type="checkbox" value="base" checked>Base game</label><label><input type="checkbox" value="risk" checked>Risk</label><label><input type="checkbox" value="sea" checked>Seafarers</label></div><div id="kinds" role="radiogroup" aria-label="Kind of tile" hidden></div></div><nav id="tabs" class="scroll" role="tablist" aria-label="Print files"></nav></header>
+<section id="stage"><div class="body"><div id="view"><canvas id="c" aria-label="3D view of the build plate"></canvas><div id="load" role="status">Loading the models</div>
+<button id="box" hidden></button><button id="gear" aria-expanded="false" aria-controls="set">Configure</button>
+<button id="ab" hidden></button>
+<div id="dock"><div id="piece" hidden><div><b id="pn"></b><span id="ps"></span></div><button id="solo">Show alone</button><button id="close">Close</button></div>
+<button id="print" class="dl">Print this</button></div></div>
+<aside id="set" hidden aria-label="Configure"><div class="pin"><header><h2>Configure</h2><button class="plain" id="done" aria-label="Minimize" title="Minimize">−</button></header><p id="fit" role="alert" hidden></p></div><div id="mates" role="group" aria-labelledby="mh"><h3 id="mh">Second army</h3><div id="mb"></div><small id="mn"></small></div><h3>How many</h3><div id="its"></div><div class="end"><button class="plain" id="none">Clear all</button><button class="plain" id="all">Full set</button></div></aside></div></section>
+<dialog id="how" aria-labelledby="ht"><header><h2 id="ht"></h2><button class="plain" id="hx">Close</button></header><p id="hw"></p>
+<p id="hp"><b>On a phone:</b> use <a href="https://makerworld.com/en/models/3916140" target="_blank" rel="noopener">MakerWorld</a> and the Bambu Handy app. <span id="hq"></span></p><p id="hb" hidden><b>On a phone:</b> this one is not in the Bambu Handy app yet, so it needs a computer.</p><p><b>On a computer:</b> use the free Bambu Studio app. The file is already set up for the P1S with a 0.4 mm nozzle.</p><p id="hn" hidden></p><ol id="hs"></ol><div id="hd"></div></dialog>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>{
+const $=i=>document.getElementById(i), el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const dur=s=>{const m=Math.round(s/60);return m<60?m+' min':Math.floor(m/60)+' h '+m%60+' min'}, mb=b=>b<1e6?Math.round(b/1e3)+' KB':(b/1e6).toFixed(1)+' MB';
+let D,G,mate=null,plate=0,meshes=[],items=[],bedSize=[256,256],picked=null,solo=false,job=0;
+const cache={};
+// ---- scene
+const cv=$('c'), R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true}); R.setPixelRatio(Math.min(devicePixelRatio,2)); R.outputEncoding=THREE.sRGBEncoding; R.shadowMap.enabled=true; R.shadowMap.type=THREE.PCFSoftShadowMap; R.shadowMap.autoUpdate=false;
+const S=new THREE.Scene(), cam=new THREE.PerspectiveCamera(35,1,4,6000); cam.up.set(0,0,1);
+const O=new THREE.OrbitControls(cam,cv); O.zoomToCursor=true; O.minDistance=12; O.maxDistance=4000; O.maxPolarAngle=1.75; O.screenSpacePanning=true;
+S.add(new THREE.HemisphereLight(0xffffff,0x8a7a60,.5));
+const sun=new THREE.DirectionalLight(0xfff3dd,.68); sun.position.set(20,-60,330); sun.target.position.set(128,128,0); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); sun.shadow.bias=-.0006; sun.shadow.normalBias=.25; Object.assign(sun.shadow.camera,{left:-215,right:215,top:215,bottom:-215,near:10,far:800}); S.add(sun,sun.target);
+const bed=new THREE.Group(), root=new THREE.Group(); S.add(bed,root);
+function makeBed(w,h,wip){ bed.clear(); const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,3),new THREE.MeshLambertMaterial({color:0xcdb88a})); m.position.set(128,128,-1.55); m.receiveShadow=true; bed.add(m);
+  const p=[]; for(let i=0;i<=8;i++){const x=128-w/2+w*i/8,y=128-h/2+h*i/8;p.push(x,128-h/2,.02,x,128+h/2,.02,128-w/2,y,.02,128+w/2,y,.02)} const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(p,3)); bed.add(new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x8d774a,transparent:true,opacity:.45})));
+  if(!wip){ const e=new THREE.Mesh(new THREE.PlaneGeometry(18,28),new THREE.MeshBasicMaterial({color:0xb23a2b,transparent:true,opacity:.35})); e.position.set(9,14,.04); bed.add(e) } }
+let queued=false; const draw=()=>{if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;R.render(S,cam)})}}; O.addEventListener('change',draw);
+function size(){const w=$('view').clientWidth,h=$('view').clientHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();draw()} const ro=new ResizeObserver(size); ro.observe($('view'));
+function look(box,az,elv){ const c=G.open?new THREE.Vector3(0,0,40).applyMatrix4(HOME):box.getCenter(new THREE.Vector3()), s=box.getSize(new THREE.Vector3()), t=Math.tan(cam.fov*Math.PI/360), across=Math.max(s.x,s.y*Math.abs(Math.sin(az+Math.PI/2))), up=s.y*Math.sin(elv)+s.z*Math.cos(elv);
+  const d=Math.max(across/(2*t*cam.aspect),up/(2*t))*1.12+s.y*Math.cos(elv)/2+s.z/2; O.target.copy(c); cam.position.set(c.x+d*Math.cos(elv)*Math.sin(az),c.y-d*Math.cos(elv)*Math.cos(az),c.z+d*Math.sin(elv)); O.update();
+  if(G.open){ const V=[0,.3,.6,1].flatMap(k=>meshes.flatMap(I=>I.userData.flatMap((i,n)=>{ const q=I.geometry.boundingBox.clone().applyMatrix4(moved(items[i].n,last()*k).multiply(I.rest[n])); return [0,1,2,3,4,5,6,7].map(e=>new THREE.Vector3(e&1?q.max.x:q.min.x,e&2?q.max.y:q.min.y,e&4?q.max.z:q.min.z)) }))); // a box: as close as its lid's whole way fits above the print button
+    cam.position.sub(c).multiplyScalar(.4).add(c); for(let k=0;k<70;k++){ O.update(); cam.updateMatrixWorld(); if(V.every(v=>{ const q=v.clone().project(cam); return Math.abs(q.x)<.95&&q.y<.8&&q.y>-.76&&q.z<1 })) break; cam.position.sub(c).multiplyScalar(1.03).add(c) } }
+  draw() }
+const whole=()=>G.open?sweep():solo&&picked!=null?boxOf(picked):new THREE.Box3().setFromObject(bed);
+// ---- models
+async function load(g){ if(cache[g.bin]) return cache[g.bin]; const r=await fetch(g.bin); if(!r.ok) throw Error(r.status); const rd=r.body.pipeThrough(new DecompressionStream('gzip')).getReader(), all=new Uint8Array(g.bytes); let n=0; for(;;){const {done,value}=await rd.read(); if(done)break; all.set(value,n); n+=value.length; if(G===g) $('load').textContent=`Loading ${g.name}: ${mb(n)} of ${mb(g.bytes)}`}
+  return cache[g.bin]=JSON.parse(new TextDecoder().decode(all)).map(t=>{ const raw=atob(t), u=new Uint8Array(raw.length); for(let i=0;i<u.length;i++) u[i]=raw.charCodeAt(i); const o=0, buf=u.buffer, h=new DataView(buf,o,32), nv=h.getUint32(0,true), ni=h.getUint32(4,true), f=k=>h.getFloat32(8+4*k,true), q=new Uint16Array(buf,o+32,nv*3), p=new Float32Array(nv*3); for(let i=0;i<p.length;i++) p[i]=f(i%3)+q[i]/65535*f(3+i%3);
+    const b=new THREE.BufferGeometry(); b.setAttribute('position',new THREE.BufferAttribute(p,3)); b.setIndex(new THREE.BufferAttribute(new Uint32Array(buf,o+32+2*(nv*3+(nv*3)%2),ni),1)); b.computeBoundingBox(); b.computeBoundingSphere(); return b }) }
+const shade=c=>{const k=new THREE.Color(c),h={};k.getHSL(h);if(h.l<.36)k.setHSL(h.h,h.s,.36);return k.convertSRGBToLinear()};
+function fill(){ const geo=mate?cache[mate.key]:cache[G.bin], sets={}; root.clear(); meshes=[]; const its=items;
+  its.forEach((it,i)=>{ if(solo&&picked!=null&&i!==picked) return; const t=G.open?G.open.parts[it.n]:it.t, M=new THREE.Matrix4().set(t[0],t[3],t[6],t[9],t[1],t[4],t[7],t[10],t[2],t[5],t[8],t[11],0,0,0,1); for(const [m,c,x,y,z] of it.p){ (sets[m+c]??={m,c,l:[]}).l.push([i,M.clone().multiply(new THREE.Matrix4().makeTranslation(x,y,z))]) } });
+  for(const {m,c,l} of Object.values(sets)){ const I=new THREE.InstancedMesh(geo[m],new THREE.MeshStandardMaterial({flatShading:true,roughness:.72,metalness:0}),l.length), col=shade(c), hot=new THREE.Color(c).convertSRGBToLinear().lerp(new THREE.Color(0xff7a2a),.6);
+    l.forEach(([i,M],k)=>{I.setMatrixAt(k,M);I.setColorAt(k,i===picked&&!solo?hot:col)}); I.userData=l.map(x=>x[0]); I.rest=l.map(x=>x[1]); I.castShadow=I.receiveShadow=true; I.frustumCulled=false; root.add(I); meshes.push(I) }
+  R.shadowMap.needsUpdate=true; draw() }
+function boxOf(i){ const b=new THREE.Box3(); for(const I of meshes) I.userData.forEach((k,n)=>{ if(k===i){const M=new THREE.Matrix4();I.getMatrixAt(n,M);b.union(I.geometry.boundingBox.clone().applyMatrix4(M))} }); return b }
+function pick(i){ picked=i; solo=false; $('piece').hidden=i==null; $('solo').textContent='Show alone'; 
+  fill(); if(i!=null){ const it=items[i], s=boxOf(i).getSize(new THREE.Vector3()), n=items.filter(x=>x.n===it.n).length; $('pn').textContent=it.n; $('ps').textContent=`${s.x.toFixed(0)} x ${s.y.toFixed(0)} mm, ${s.z.toFixed(0)} mm tall`+(n>1?`, ${n} on this plate`:'')+(it.s?`. ${it.s}`:'') } }
+$('solo').onclick=()=>{ solo=!solo; fill(); $('solo').textContent=solo?'Show all':'Show alone'; bed.visible=!solo; look(solo?boxOf(picked):whole(),solo?.5:0,solo?.45:.86) };
+$('close').onclick=()=>{ const was=solo; bed.visible=true; pick(null); if(was) look(whole(),0,.86) };
+// ---- how a box opens (tools/build.mjs): parts stand in the closed box, then the steps move the lid
+let at=0, run=0; const last=()=>Math.max(...G.open.steps.map(s=>s.at+s.for)), HOME=new THREE.Matrix4().makeTranslation(128,180,0);
+function moved(n,t){ const M=HOME.clone(); for(const s of G.open.steps) if(s.parts.includes(n)){ let p=Math.min(1,Math.max(0,(t-s.at)/s.for)); p=p*p*(3-2*p); M.multiply(new THREE.Matrix4().makeTranslation(...s.move.map(v=>v*p))) } return M }
+function pose(t){ at=t; const Q={}; for(const I of meshes){ I.userData.forEach((i,n)=>I.setMatrixAt(n,(Q[items[i].n]??=moved(items[i].n,t)).clone().multiply(I.rest[n]))); I.instanceMatrix.needsUpdate=true }
+  R.shadowMap.needsUpdate=true; draw() }
+function sweep(){ const b=new THREE.Box3(), E=last(); for(let k=0;k<=12;k++) for(const I of meshes) I.userData.forEach((i,n)=>b.union(I.geometry.boundingBox.clone().applyMatrix4(moved(items[i].n,E*k/12).multiply(I.rest[n])))); return b }
+function play(open,wait=0){ const me=++run, g=G, E=last(), from=at; let t0=null; $('ab').textContent=open?'Close box':'Open box'; $('ab').onclick=()=>play(!open); if(matchMedia('(prefers-reduced-motion:reduce)').matches) return pose(open?E:0);
+  const f=now=>{ if(me!==run||G!==g) return; t0??=now+wait; const d=Math.max(0,now-t0)/1000, t=open?Math.min(E,from+d*.75):Math.max(0,from-d*1.6); pose(t); if(open?t<E:t>0) requestAnimationFrame(f) }; requestAnimationFrame(f) }
+function box(){ $('ab').hidden=false; pose(0); look(whole(),.55,.5); play(true,700) }
+let down=null; cv.addEventListener('pointerdown',e=>{down=e.isPrimary?[e.clientX,e.clientY]:null});
+cv.addEventListener('pointerup',e=>{ if(!down||!e.isPrimary||e.button||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6||solo||!meshes.length) return; if(G.open) return $('ab').click(); const b=cv.getBoundingClientRect(), r=new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2((e.clientX-b.left)/b.width*2-1,1-(e.clientY-b.top)/b.height*2),cam); const h=r.intersectObjects(meshes)[0]; pick(h?h.object.userData[h.instanceId]:null) });
+// ---- settings: how many of each piece
+const types=()=>{const m=new Map(); for(const it of G.plates[plate].items){ if(!m.has(it.n)) m.set(it.n,{it,full:0}); m.get(it.n).full++ } for(const t of m.values()) t.start=t.full*(t.it.g==='risk'?2:1); return m};
+const count=l=>{const c={}; for(const n of types().keys()) c[n]=0; for(const i of l) c[i.n]++; return c};
+const games={base:true,risk:true,sea:true}, on=it=>!it.g||games[it.g], fullSet=()=>Object.fromEntries([...types()].map(([n,t])=>[n,t.start])); let W={}; // W: how many of each piece, before the unticked games are left out
+const changed=()=>items!==G.plates[plate].items, KEY=()=>'riskatan-kinds-'+G.id;
+const foot=it=>{const b=new THREE.Box3(); for(const [m,,x,y,z] of it.p) b.union(cache[G.bin][m].boundingBox.clone().translate(new THREE.Vector3(x,y,z))); return b};
+const vols={}; function volume(g){ if(vols[g.uuid]) return vols[g.uuid]; const p=g.attributes.position.array,x=g.index.array; let v=0; for(let i=0;i<x.length;i+=3){const a=3*x[i],b=3*x[i+1],c=3*x[i+2]; v+=p[a]*(p[b+1]*p[c+2]-p[b+2]*p[c+1])+p[a+1]*(p[b+2]*p[c]-p[b]*p[c+2])+p[a+2]*(p[b]*p[c+1]-p[b+1]*p[c])} return vols[g.uuid]=Math.abs(v/6) }
+const areas={}; function area(g){ if(areas[g.uuid]) return areas[g.uuid]; const p=g.attributes.position.array,x=g.index.array; let v=0; for(let i=0;i<x.length;i+=3){const a=3*x[i],b=3*x[i+1],c=3*x[i+2],q=p[b]-p[a],r=p[b+1]-p[a+1],s=p[b+2]-p[a+2],t=p[c]-p[a],u=p[c+1]-p[a+1],w=p[c+2]-p[a+2]; v+=Math.hypot(r*w-s*u,s*t-q*w,q*u-r*t)/2} return areas[g.uuid]=v }
+const skin=l=>l.reduce((s,it)=>s+it.p.reduce((t,q)=>t+area(cache[G.bin][q[0]]),0),0); // print time follows the surface more than the weight
+const grams=l=>l.reduce((s,it)=>s+it.p.reduce((t,q)=>t+volume(cache[G.bin][q[0]]),0),0);
+// Lay the pieces out on the P1S bed: 4 mm from the edges, clear of the front left corner (18 x 28 mm). Settlements get a 3 mm brim, so they keep more room.
+const HOUSE=/^([a-z' ]*house|Villa)( \d+)?$/i, kind=it=>it.g==='risk'?0:it.g==='sea'?1:HOUSE.test(it.n)?2:/road/i.test(it.n)?4:3;
+// Neat plate: each kind in its own even rows, soldiers in front, then boats, houses, cities and roads. Null when that does not fit.
+function rows(all){ const sets=[0,1,2,3,4].map(k=>all.filter(q=>kind(q.it)===k).sort((a,b)=>a.k-b.k)).filter(l=>l.length);
+  for(const gap of [6,5,4,3]) for(const low of [30,4]){ const out=[]; for(const [i,l] of sets.entries()){ const cw=Math.max(...l.map(q=>q.w)), side=low<30&&!i?22:4, per=Math.floor((256-2*side+gap)/(cw+gap)), n=Math.ceil(l.length/per); if(!per) return null;
+      for(let r=0,at=0;r<n;r++){ const c=Math.floor(l.length/n)+(r<l.length%n); const row=l.slice(at,at+=c), full=Math.ceil(l.length/n); out.push({row,cw,side,h:Math.max(...row.map(q=>q.h)),g:full>1?Math.min(14,(256-2*side-full*cw)/(full-1)):0}) } }
+    const tall=out.reduce((s,r)=>s+r.h,0), room=252-low, vg=out.length>1?Math.min(10,(room-tall)/(out.length-1)):0; if(tall>room||out.length>1&&vg<gap) continue;
+    let y=low+(room-tall-vg*(out.length-1))/2; const put=[]; let ok=true; for(const {row,cw,side,h,g} of out){ if(y<30&&side<22) ok=false; const x=128-(row.length*cw+(row.length-1)*g)/2; row.forEach((q,i)=>put.push([q,x+i*(cw+g)+(cw-q.w)/2,y+(h-q.h)/2])); y+=h+vg }
+    if(ok) return put.map(([q,x,y])=>({...q.it,t:[1,0,0,0,1,0,0,0,1,x+q.pad-q.b.min.x,y+q.pad-q.b.min.y,-q.b.min.z]})) }
+  return null }
+function layout(want){ const T=types(), all=[]; for(const [n,{it}] of T){ const b=foot(it), pad=HOUSE.test(n)?3:0; for(let k=0;k<want[n];k++) all.push({it,b,pad,k,w:b.max.x-b.min.x+2*pad,h:b.max.y-b.min.y+2*pad}) }
+  if(!G.ready){ const c=Math.max(1,Math.round(Math.sqrt(all.length*G.cell[1]/G.cell[0]))), r=Math.max(1,Math.ceil(all.length/c)); bedSize=[c*G.cell[0]+14,r*G.cell[1]+14]; return all.map(({it},k)=>{const y=Math.floor(k/c),n=Math.min(c,all.length-y*c),t=it.t.slice(); t[9]=128+(k%c-(n-1)/2)*G.cell[0]; t[10]=128-(y-(r-1)/2)*G.cell[1]; return {...it,t}}) }
+  const neat=rows(all); if(neat) return neat;
+  all.sort((a,b)=>b.h-a.h||b.w-a.w);
+  for(const gap of [5,3]){ let free=[[22,4,252+gap,252+gap],[4,30,252+gap,252+gap]]; const put=[]; let ok=true;
+    for(const q of all){ const w=q.w+gap,h=q.h+gap; let best=null; for(const f of free) if(f[2]-f[0]>=w&&f[3]-f[1]>=h&&(!best||f[1]<best[1]||f[1]===best[1]&&f[0]<best[0])) best=f; if(!best){ok=false;break} const [x,y]=best, X=x+w, Y=y+h; put.push([q,x,y]);
+      const next=[]; for(const f of free){ if(x>=f[2]||X<=f[0]||y>=f[3]||Y<=f[1]){next.push(f);continue} if(x>f[0])next.push([f[0],f[1],x,f[3]]); if(X<f[2])next.push([X,f[1],f[2],f[3]]); if(y>f[1])next.push([f[0],f[1],f[2],y]); if(Y<f[3])next.push([f[0],Y,f[2],f[3]]) }
+      free=next.filter((a,i)=>!next.some((b,j)=>i!==j&&b[0]<=a[0]&&b[1]<=a[1]&&b[2]>=a[2]&&b[3]>=a[3]&&(j<i||b[0]<a[0]||b[1]<a[1]||b[2]>a[2]||b[3]>a[3]))) }
+    if(!ok) continue; const mx=Math.max(0,...put.map(([q,x])=>x+q.w)), my=Math.max(0,...put.map(([q,,y])=>y+q.h)), lx=Math.min(...put.map(p=>p[1])), ly=Math.min(...put.map(p=>p[2])), dx=Math.max(0,(256-mx-lx)/2), dy=Math.max(0,(256-my-ly)/2); // only ever moves away from the corner
+    return put.map(([q,x,y])=>{const t=[1,0,0,0,1,0,0,0,1,x+q.pad-q.b.min.x+dx,y+q.pad-q.b.min.y+dy,-q.b.min.z]; return {...q.it,t}}) }
+  return null }
+function apply(all,name){ const T=[...types()], want=Object.fromEntries(T.map(([n,t])=>[n,on(t.it)?all[n]:0])), full=T.every(([n,t])=>t.full===want[n]), was=count(items), say=$('fit'); let l;
+  if(full){ l=G.plates[plate].items; bedSize=G.ready?[256,256]:G.bed } else l=layout(want);
+  if(!l&&T.every(([n])=>want[n]<=was[n])){ const left={...want}; l=items.filter(i=>left[i.n]-->0) } // only taking pieces off: leave the rest where they are
+  if(!l){ say.textContent=`No room on the plate for ${name}. Take something else off first.`; say.hidden=false; return false }
+  items=l; W=all; bed.visible=true; makeBed(...bedSize,!G.ready||!!G.open); try{ T.every(([n,t])=>t.start===all[n])?localStorage.removeItem(KEY()):localStorage.setItem(KEY(),JSON.stringify(all)) }catch{} pick(null); if(!G.ready) look(whole(),0,.86); panel(); return true }
+// Tile plates have one number, the total: the first n tiles of the full plate, each in its own place
+const tiles=()=>!G.plates[0].items.some(i=>i.g);
+const START={desert:2}, first=()=>Math.min(START[G.id]??99,G.plates[0].items.length); // how many tiles a tab opens with, when not all
+function setTiles(n){ const l=G.plates[0].items; items=n===l.length?l:l.slice(0,n); try{ n===first()?localStorage.removeItem(KEY()):localStorage.setItem(KEY(),n) }catch{} bed.visible=true; pick(null); panel() }
+function restore(){ if(tiles()){ let n=NaN; try{ n=parseInt(localStorage.getItem(KEY())??'') }catch{} const m=G.plates[0].items.length; return setTiles(n>=0&&n<=m?n:first()) }
+  let s={}; try{ s=JSON.parse(localStorage.getItem(KEY()))||{} }catch{} const w={}; for(const [n,t] of types()) w[n]=Number.isInteger(s[n])&&s[n]>=0&&s[n]<100?s[n]:t.start; apply(w)||apply(fullSet()) }
+// Configure counts kinds of piece, not designs: n pieces are shared out over the designs in turn, in the full set's own mix.
+const KINDS=[['soldier','Soldiers'],['boat','Boats'],['house','Houses'],['city','Cities'],['road','Roads']];
+function share(l,n){ const seq=[], out=Object.fromEntries(l.map(([k])=>[k,0])); for(let r=0;l.some(([,t])=>t.start>r);r++) for(const [k,t] of l) if(t.start>r) seq.push(k); for(let i=0;i<n;i++) out[seq[i%seq.length]]++; return out }
+function panel(){ mateBar(); const c=W, T=types(), up=!!cache[G.bin]&&!mate, old=document.activeElement?.id; $('fit').hidden=true;
+  const step=(k,one,many,n,max,set)=>{ const r=el('div','it'), s=el('div','step'), m=el('button','','\u2212'), o=el('output','',n), p=el('button','','+'); m.id='less'+k; p.id='more'+k; m.setAttribute('aria-label','One less '+one); p.setAttribute('aria-label','One more '+one); m.disabled=!up||!n; p.disabled=!up||n>=max; m.onclick=()=>set(n-1,'that'); p.onclick=()=>set(n+1,'another '+one); s.append(m,o,p); r.append(el('span','',many),s); return r }, refocus=()=>{ if(/^(less|more|mate)\d/.test(old||'')) $(old)?.focus({preventScroll:true}) };
+  if(tiles()){ const m=G.plates[0].items.length, n=items.length; $('its').replaceChildren(step(0,'tile','Tiles',n,m,setTiles)); $('none').disabled=!up||!n; $('all').disabled=!up||n===m; refocus(); return facts() }
+  const c5=KINDS.map((_,k)=>[...T].filter(([,t])=>on(t.it)&&kind(t.it)===k)), sum=l=>l.reduce((s,[n])=>s+c[n],0);
+  $('its').replaceChildren(...KINDS.flatMap(([one,many],k)=>{ const l=c5[k], n=mate?items.filter(i=>kind(i)===k).length:sum(l); if(!l.length) return []; return [step(k,one,many,n,99,(v,name)=>apply({...W,...share(l,v)},name))] }));
+  $('none').disabled=!up||![...T].some(([n,t])=>on(t.it)&&c[n]); $('all').disabled=!up||[...T].every(([n,t])=>t.start===c[n]); refocus(); facts() }
+const toggle=on=>{ $('set').hidden=!on; $('gear').hidden=on; $('gear').setAttribute('aria-expanded',on); $('stage').classList.toggle('open',on); size(); if(meshes.length&&!solo) look(whole(),0,.86); (on?$('done'):$('gear')).focus({preventScroll:true}) };
+$('gear').onclick=()=>toggle($('set').hidden); $('done').onclick=()=>toggle(false); $('all').onclick=()=>tiles()?setTiles(G.plates[0].items.length):apply(fullSet()); $('none').onclick=()=>tiles()?setTiles(0):apply(Object.fromEntries([...types()].map(([n,t])=>[n,on(t.it)?0:W[n]])));
+// ---- two armies on one plate: ready-made plates, offered for base game, Risk, both of those, or Seafarers alone (set 4)
+const group=id=>D.groups.find(g=>g.id===id), mates=()=>G.plates[0].items.some(i=>i.g)?(D.pairs||[]).filter(p=>p.set===games.base+2*games.risk+4*games.sea&&(p.a===G.id||p.b===G.id)):[], other=p=>p.a===G.id?p.b:p.a;
+function mateBar(){ const all=[...new Set((D.pairs||[]).filter(p=>p.a===G.id||p.b===G.id).map(other))].sort((a,b)=>D.groups.indexOf(group(a))-D.groups.indexOf(group(b))), l=mates(); $('mates').hidden=!all.length;
+  $('mb').replaceChildren(...[null,...all].map((id,i)=>{ const p=l.find(p=>other(p)===id), b=el('button','',id?'+ '+group(id).name:'None'); b.id='mate'+i; b.setAttribute('aria-pressed',(mate?other(mate):null)===id); b.disabled=!cache[G.bin]||!!id&&!p; b.onclick=()=>id?pair(p):single(); return b }));
+  $('mn').textContent=mate?'The counts are fixed, so that both armies fit.':l.length?'Both print on one plate, with one colour change.':games.sea?'Untick Seafarers, or tick only Seafarers, to add a second army.':'Tick Base game or Risk to add a second army.' }
+function single(){ mate=null; restore(); look(whole(),0,.86) }
+async function pair(p){ const me=++job, A=group(p.a), B=group(p.b); $('load').hidden=false; $('load').textContent='Loading '+group(other(p)).name;
+  let a,b; try{ [a,b]=await Promise.all([load(A),load(B)]) }catch{ if(me===job) $('load').textContent='The models did not load. Reload the page to try again.'; return } if(me!==job) return; $('load').hidden=true;
+  p.key='pair-'+p.a+'-'+p.b; cache[p.key]=[...a,...b]; mate=p;
+  items=p.items.map(([side,n,rot,x,y])=>{ const it=[A,B][side].plates[0].items.find(i=>i.n===n), c=[1,0,-1,0][rot], s=[0,-1,0,1][rot], q=it.p.map(([m,...r])=>[m+side*a.length,...r]), box=new THREE.Box3(); for(const [m,,u,v,w] of q) box.union(cache[p.key][m].boundingBox.clone().translate(new THREE.Vector3(u,v,w)));
+    const X=[box.min.x,box.max.x].flatMap(u=>[box.min.y,box.max.y].map(v=>[u*c-v*s,u*s+v*c])); return {...it,p:q,t:[c,s,0,-s,c,0,0,0,1,x-Math.min(...X.map(v=>v[0])),y-Math.min(...X.map(v=>v[1])),-box.min.z]} });
+  bed.visible=true; makeBed(256,256,false); pick(null); panel(); look(whole(),0,.86) }
+const boxes=[...document.querySelectorAll('#games input')], keep=()=>{ try{ localStorage.setItem('riskatan-games',boxes.filter(b=>b.checked).map(b=>b.value).join()) }catch{} };
+function setGames(s){ for(const b of boxes) games[b.value]=b.checked=s.split(',').includes(b.value) }
+boxes.forEach(b=>b.onchange=()=>{ games[b.value]=b.checked; const was=mate&&other(mate); mate=null; if(cache[G.bin]&&!apply(W,`the ${b.parentNode.textContent} pieces`)){ games[b.value]=b.checked=false; if($('set').hidden) toggle(true) } keep(); if(!cache[G.bin]) return; const p=was&&mates().find(p=>other(p)===was); if(p) pair(p) });
+try{ const s=localStorage.getItem('riskatan-games'); if(s!=null) setGames(s) }catch{}
+// Write a Bambu Studio project with just the pieces on screen, from the original file's own meshes and settings.
+async function custom(buf){ if(!window.fflate) await new Promise((ok,no)=>{const s=el('script'); s.src='https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js'; s.onload=ok; s.onerror=()=>no(Error('the zip library did not load')); document.head.append(s)});
+  const {unzipSync,zipSync,strFromU8,strToU8}=fflate, z=unzipSync(new Uint8Array(buf)), M='3D/3dmodel.model', C='Metadata/model_settings.config', t=strFromU8(z[M]), c=strFromU8(z[C]), list=items;
+  const a=t.indexOf('<resources>')+11, b=t.indexOf('</resources>'), objs=new Map(); for(const s of t.slice(a,b).split('</object>')){ const id=s.slice(0,200).match(/<object id="(\d+)"/); if(id) objs.set(+id[1],s.trim()+'</object>') }
+  const cfg=new Map([...c.matchAll(/<object id="(\d+)">[\s\S]*?<\/object>/g)].map(m=>[+m[1],m[0]])), used=new Set(), mine=[], conf=[], build=[], inst=[], asm=[]; let id=Math.max(...objs.keys())+1;
+  for(const it of list){ const src=objs.get(it.o), T=it.t.map(v=>v.toFixed(4)).join(' '); for(const m of src.matchAll(/objectid="(\d+)"/g)) used.add(+m[1]);
+    mine.push(src.replace(/<object id="\d+"/,`<object id="${id}"`)); conf.push('  '+cfg.get(it.o).replace(/<object id="\d+"/,`<object id="${id}"`)); build.push(`<item objectid="${id}" transform="${T}" printable="1"/>`);
+    inst.push(`    <model_instance>\n      <metadata key="object_id" value="${id}"/>\n      <metadata key="instance_id" value="0"/>\n      <metadata key="identify_id" value="${1000+inst.length+1}"/>\n    </model_instance>`); asm.push(`   <assemble_item object_id="${id}" instance_id="0" transform="${T}" offset="0 0 0" />`); id++ }
+  z[M]=strToU8(t.slice(0,a)+'\n'+[...[...objs].filter(([k])=>used.has(k)).map(o=>o[1]),...mine].join('\n')+'\n </resources>\n <build>\n'+build.join('\n')+'\n </build>\n</model>\n');
+  z[C]=strToU8('<?xml version="1.0" encoding="UTF-8"?>\n<config>\n'+conf.join('\n')+`\n  <plate>\n    <metadata key="plater_id" value="1"/>\n    <metadata key="plater_name" value="${G.name}: custom"/>\n    <metadata key="locked" value="false"/>\n    <metadata key="thumbnail_file" value="Metadata/plate_1.png"/>\n`+inst.join('\n')+'\n  </plate>\n  <assemble>\n'+asm.join('\n')+'\n  </assemble>\n</config>\n');
+  for(const k of Object.keys(z)) if(/plate_[2-9]/.test(k)) delete z[k];
+  const k2=cam.clone(), tgt=O.target.clone(); look(new THREE.Box3().setFromObject(bed),0,.9); R.setPixelRatio(1); for(const [k,n] of [['plate_1',512],['plate_1_small',128]]){ R.setSize(n,n,false); cam.aspect=1; cam.updateProjectionMatrix(); R.render(S,cam); z[`Metadata/${k}.png`]=Uint8Array.from(atob(cv.toDataURL('image/png').split(',')[1]),x=>x.charCodeAt(0)) } R.setPixelRatio(Math.min(devicePixelRatio,2)); cam.position.copy(k2.position); O.target.copy(tgt); O.update(); size();
+  const cs='Metadata/project_settings.config', j=JSON.parse(strFromU8(z[cs])); for(const k of ['wipe_tower_x','wipe_tower_y']) j[k]=j[k].slice(0,1); z[cs]=strToU8(JSON.stringify(j,null,4));
+  return new Blob([zipSync(z,{level:6})]) }
+// ---- page
+const dl=(g,own)=>{ const a=el('a','dl','Download the .3mf file'), note=el('span','say'); note.setAttribute('role','status'); a.href='files/'+g.file; a.download=g.file; if(!own) return a;
+  a.onclick=async e=>{ e.preventDefault(); if(a.dataset.busy) return; a.dataset.busy=1; a.after(note); note.textContent='Preparing the file'; await new Promise(r=>setTimeout(r,50));
+    try{ const r=await fetch('files/'+g.file); if(!r.ok) throw Error('the file did not load'); const l=el('a'); l.href=URL.createObjectURL(await custom(await r.arrayBuffer())); l.download=g.file.replace('.3mf','-custom.3mf'); l.click(); setTimeout(()=>URL.revokeObjectURL(l.href),60000); note.textContent='Saved' }catch(x){ note.textContent='Could not save the file: '+x.message } delete a.dataset.busy }; return a };
+function facts(){ const p=G.plates[plate], own=!mate&&changed(), b=$('print'), soon=!G.ready||G.draft||G.box&&!G.open; b.textContent=soon?'Not ready to print yet':'Print this'; b.disabled=soon||!mate&&(!cache[G.bin]||!items.length); if(b.disabled) return;
+  const k=own?grams(items)/grams(p.items):1, g=mate?mate.g:own?'about '+Math.round(p.g*k):p.g, s=mate?dur(mate.sec):own?'About '+dur(Math.round((450+(p.sec-450)*skin(items)/skin(p.items))/600)*600):dur(p.sec); b.onclick=()=>how(own,g,s) }
+function how(own,g,s){ $('hw').textContent=`${s}, ${g} g of PLA`; const n1=new Set(items.flatMap(i=>i.p.map(q=>q[1]))).size, two=mate&&[mate.a,mate.b].map(group), col=(G.file.match(/-(black|grey|white|green|brown|red)/)||[])[1]||'';
+  $('ht').textContent='Print '+(two?two.map(x=>x.name).join(' and '):G.name); const li=(b,t)=>{const x=el('li'); x.append(el('b','',b+' '),t); return x};
+  $('hs').replaceChildren(li('Download the file','with the button below.'), li('Open it in Bambu Studio.','Double-click the file, or use File, then Open Project.'),
+    li('Get the printer ready.',two?`Load both PLA colours in the AMS and put the textured plate on the bed. ${two[0].name} prints first, at the front. Then ${two[1].name} prints behind it, after one colour change.`:G.colours.length>1?`Load ${n1===1?'one PLA colour':n1+' PLA colours'} in the AMS, matching the colours in the file, and put the textured plate on the bed.`:`Load ${col?col+' ':''}PLA and put the textured plate on the bed.`),
+    li('Click Slice plate.',two?'Do not move anything: the gap keeps the print head clear of the finished army.':own||G.plates[0].name.indexOf('whole army')<0?'Bambu Studio then shows the real print time.':'Stay on plate 1, which is the whole army. Ignore plates 2 and 3, they only repeat pieces.'),
+    li('Click Print plate.','Pick your P1S, check that the filament matches the slot your PLA is in, and send it.'),
+    li('Printer not connected?','Export the sliced plate from the menu beside Print plate, copy it to the printer\u2019s microSD card and start it on the printer\u2019s screen.'));
+  const warn=two?'New, and not test printed yet. Watch the start of the second army.':G.box?'New, and not test printed yet. Print one box first to check how tightly the lid sits.':G.of?'New, and not test printed yet. Print two tiles first to check how they fit together: set the number in Configure.':G.newer; $('hp').hidden=!!G.noapp; $('hq').textContent=G.box?`Pick \u201cArmy boxes\u201d, then plate ${D.groups.filter(x=>x.box).map(x=>x.file).sort().indexOf(G.file)+1}.`:'Pick an army, a pair or tiles, then one plate. To leave out pieces of an army, tap Print Parts on the Prepare to Print page.'; $('hb').hidden=!G.noapp; $('hn').hidden=!warn; $('hn').textContent=warn; $('hd').replaceChildren(dl(two?mate:G,own)); $('how').showModal() }
+$('hx').onclick=()=>$('how').close(); $('how').onclick=e=>{ if(e.target===$('how')){ const b=$('how').getBoundingClientRect(); if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom) $('how').close() } };
+// Tiles come loose or as puzzle tiles, picked under the title. The choice holds for every tile tab.
+let boxed=false; // the box of an army is on screen: another army's tab then opens its box too
+let click=false; try{ click=localStorage.getItem('riskatan-tiles')==='click' }catch{}
+function kinds(g){ const main=group(g.of||g.id), l=[main,...D.groups.filter(x=>x.of===main.id&&!x.box)]; $('kinds').hidden=l.length<2; if(l.length<2) return false;
+  $('kinds').replaceChildren(...l.map((x,i)=>{ const b=el('label'), n=el('input'); n.type='radio'; n.name='kind'; n.id='kind'+i; n.checked=x===g; n.onchange=()=>{ click=i>0; try{ localStorage.setItem('riskatan-tiles',click?'click':'loose') }catch{} open(x) }; b.append(n,x.of?x.style:'Loose'); return b })); return true }
+const open=g=>{ history.replaceState(null,'','#'+g.id); const f=document.activeElement?.id; show(D.groups.indexOf(g)); if(/^kind\d/.test(f||'')) $(f)?.focus({preventScroll:true}) };
+async function show(k){ mate=null; G=D.groups[k]; run++; $('ab').hidden=true; plate=0; picked=null; solo=false; bed.visible=true; const me=++job;
+  const t=$('tabs'), tab=D.groups.indexOf(group(G.of||G.id)), seeTab=()=>{ if(me===job) t.scrollTo({left:t.children[tab].offsetLeft-t.offsetLeft-60}) }; [...t.children].forEach((b,i)=>b.setAttribute('aria-selected',i===tab)); seeTab(); document.fonts.ready.then(seeTab); // again once the font has loaded: it changes the tab widths
+  items=G.plates[0].items; W=fullSet(); const army=G.plates[0].items.some(i=>i.g), fixed=!G.ready||!G.plates[0].items.length||!!G.box; $('games').hidden=kinds(G); boxed=!!G.box; $('games').style.visibility=boxed?'hidden':''; const swap=group(G.box?G.of:'box-'+G.id); $('box').hidden=!swap; $('box').textContent=G.box?'Show army':'Show box'; $('box').onclick=()=>open(swap); boxes.forEach(b=>b.disabled=!army); $('games').classList.toggle('off',!army); if(fixed&&!$('set').hidden) toggle(false); $('gear').hidden=fixed||!$('set').hidden;
+   bedSize=G.ready?[256,256]:G.bed; panel(); root.clear(); meshes=[]; makeBed(...bedSize,!G.ready||!!G.open); $('load').hidden=false; $('load').textContent='Loading '+G.name; if(!G.open) look(whole(),0,.86);
+  try{ await load(G); if(me!==job) return; $('load').hidden=true; restore(); pick(null); G.open?box():look(whole(),0,.86) }catch(e){ if(me===job) $('load').textContent='The models did not load. Reload the page to try again.' } }
+const fromHash=()=>{const k=D.groups.findIndex(g=>'#'+g.id===location.hash);return Math.max(0,k)};
+(async()=>{ D=await (await fetch('data.json')).json();
+  D.groups.filter(g=>!g.of).forEach(g=>{ const b=el('button'); b.setAttribute('role','tab'); const s=el('i'); s.style.background=g.plates[0].items[0]?.p[0][1]||'#eebc2f'; b.append(s,g.name); if(!g.ready) b.append(el('span','wip','In progress')); b.onclick=()=>open(boxed&&group('box-'+g.id)||click&&D.groups.find(x=>x.of===g.id&&!x.box)||g); $('tabs').append(b);
+  });
+  addEventListener('hashchange',()=>show(fromHash()));
+  await show(fromHash());  })().catch(()=>{$('load').textContent='The page data did not load. Reload to try again.'});
+}</script></body></html>
